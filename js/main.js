@@ -9,8 +9,8 @@ import {sfx,wake,mute,crowdLevel} from './sound.js';
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),UP=V(0,1,0),clamp=(v,a,b)=>Math.max(a,Math.min(b,v)),pick=a=>a[Math.random()*a.length|0],shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]];}return a;};
 
 /* ---------- saved progress (its own key, separate from the phone game) ---------- */
-const KEY='fight-iq-vr-1',D0={m:{},beat:{B:0,K:0,M:0,A:0},set:{south:false,choices:'fade',kicks:'voice',sound:true,cal:null},spar:{},sport:'B',foe:0,seen:false};
-let S;try{S={...D0,...JSON.parse(localStorage.getItem(KEY)||'{}')};S.set={...D0.set,...S.set};S.beat={...D0.beat,...S.beat};S.spar={...S.spar};}catch{S=structuredClone(D0);}
+const KEY='fight-iq-vr-1',D0={m:{},beat:{B:0,K:0,M:0,A:0},set:{south:false,choices:'fade',kicks:'voice',sound:true,cal:null},spar:{},dodge:{lvl:1,streak:0},sport:'B',foe:0,seen:false};
+let S;try{S={...D0,...JSON.parse(localStorage.getItem(KEY)||'{}')};S.set={...D0.set,...S.set};S.beat={...D0.beat,...S.beat};S.spar={...S.spar};S.dodge={...D0.dodge,...S.dodge};}catch{S=structuredClone(D0);}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S));}catch{}};
 const mem=id=>S.m[id]||(S.m[id]={m:0,due:0,n:0,ok:0,rt:0});
 const DAY=864e5;
@@ -147,7 +147,7 @@ function moveLeg(dt){const l=g.leg;if(!l){myLeg.g.visible=false;return;}l.t+=dt;
   if(!l.done&&l.t>=.24){l.done=true;if(l.far){if(g.phase!=='spar'&&g.phase!=='idle')say('Too far. Step in.',1.1);return;}if(g.phase==='spar'){I.buzz('left',.5,60);I.buzz('right',.5,60);sparLand(l.a,1,l.to);return;}I.buzz('left',.5,60);I.buzz('right',.5,60);if(['tell','slow','follow','combo'].includes(g.phase))impact(l.a,1,l.to);else sfx.block();if(['tell','slow','follow','combo','coach','fake'].includes(g.phase))g.act={a:l.a,p:1,t:g.now};}}
 function watchHands(dt){
   const hw=headW(),bw=bodyW(),pw=foe.world(foe.pelvis);
-  for(const s of['left','right']){const h=I.hands[s];if(!h.on)continue;const v=h.vel.length(),fw=h.vel.dot(g.fwd);
+  for(const s of['left','right']){const h=I.hands[s];if(!h.on||h.hist.length<2)continue;const v=h.vel.length(),fw=h.vel.dot(g.fwd);
     if(!h.armed&&!h.pend){const back=h.vel.dot(g.fwd)<-.35||v<.35;h.cool=(h.cool||0)-dt;if(back&&h.cool<=0){h.armed=true;h.peak=0;}continue;}
     h.peak=Math.max(h.peak*(1-dt*2.2),fw>-.3*v?v:0);
     // nearest point on this frame's path to him
@@ -306,6 +306,42 @@ function card(i){const s=g.sc,rows=[['Defense',avg(s.def),.35],['Hitting opening
     rows.forEach(([n,v],k)=>{const y=175+k*62;p.text(n,390,y,42,C.ink,{b:false});p.text(letter(v),W-60,y,46,col(v),{a:'right'});p.g.fillStyle=C.line;p.g.fillRect(390,y+12,W-450,4);});
     if(w)p.wrap(`Study this: ${swapLR(w.tell)}${w.n>1?` (missed ${w.n} times)`:''}. ${name(w.best)}.`,50,H-215,W-100,36,C.ink,{b:false});
     p.button('Go again',50,H-124,330,92,()=>run(()=>spar(i)),{on:true});p.button('Practice',400,H-124,300,92,()=>run(practice));p.button('Menu',720,H-124,300,92,()=>home());});}
+/* ---------- dodge drill: he throws, you only move your head ---------- */
+// go = clean way out, also = safe but second best, side = where to come up after going under
+const DODGE={jab:{n:'Jab',go:['slipR'],also:['slipL','duck','back']},cross:{n:'Straight right',go:['slipL'],also:['slipR','duck','back']},hookL:{n:'Left hook',go:['duck'],also:['back'],side:1},wideR:{n:'Wide right',go:['duck'],also:['back'],side:-1},upR:{n:'Uppercut',go:['back','slipR','slipL'],also:[]}};
+const SPEED=[0,.42,.52,.63,.75,.88,1,1.15,1.3],dname=k=>k==='cross'?(S.set.south?'Straight left':'Straight right'):swapLR(DODGE[k].n);
+const lean=()=>{const d=V().subVectors(I.head,g.base);return{r:d.dot(g.bR)*mx(),u:d.y,f:d.dot(g.bF)};};
+function headWays(o=lean()){const w=[];if(o.r>.12)w.push('slipR');if(o.r<-.12)w.push('slipL');if(o.u<-.16*size1())w.push('duck');if(o.f<-.15)w.push('back');return w;}
+function why(k,tr,o){const D=DODGE[k],a=D.go[0],go=name(a).toLowerCase(),at=a==='duck'?-o.u:a==='slipR'?o.r:a==='slipL'?-o.r:-o.f,pk=tr.pk[a]||0,need=a==='duck'?.16*size1():.12;
+  if(pk>=need&&at<need)return['soon','You came back up too soon'];if(D.go.includes('duck')&&Math.abs(o.r)>.1)return['way','Hooks come around. Go under it'];if(k==='upR'&&o.u<-.1)return['way','Never duck an uppercut. Lean back'];
+  if(tr.t0===null)return['late','Too late. Watch his shoulders'];if(pk>.05)return tr.t0>.62?['late','Right way, but start sooner']:['small',a==='duck'?'Get lower. Bend your knees':'Right way. Go further'];return['way',`Wrong way. ${go[0].toUpperCase()+go.slice(1)}`];}
+async function throwOne(k,v,hint,x){
+  const s=HIT[k],D=DODGE[k],T=s.tell/v,F=s.fly/v,tr={t0:null,pk:{}},t0=g.now;setBase();g.cur={k,end:t0+T+F};foe.play([[s.w,T,'out']]);stepIn(range()+.08,2,.8,'head');if(hint){g.ghost=D.go[0];g.gt=g.now;}
+  const watch=()=>{const o=lean();for(const[a,q]of[['slipR',o.r],['slipL',-o.r],['duck',-o.u],['back',-o.f]])tr.pk[a]=Math.max(tr.pk[a]||0,q);if(tr.t0===null&&Math.max(Math.abs(o.r),-o.u,-o.f)>.05)tr.t0=(g.now-t0)/(T+F);return false;};
+  await until(watch,T);launch(k,v);await until(watch,F*.94);g.ghost=null;
+  const o=lean(),w=headWays(o),st=x.by[k]||(x.by[k]={n:0,ok:0}),clean=w.some(a=>D.go.includes(a)),safe=clean||w.some(a=>D.also.includes(a))||g.short;x.n++;st.n++;
+  if(!safe){const[c,t]=why(k,tr,o);x.why[c]=(x.why[c]||0)+1;x.streak=0;x.run=0;x.miss++;sfx.ouch();I.buzz('left',.9,130);I.buzz('right',.9,130);flash.material.opacity=.6;say(t,1.5,C.red);return'hit';}
+  x.ok++;st.ok++;x.miss=0;x.streak++;x.best=Math.max(x.best,x.streak);sfx.whoosh(1);
+  if(D.side&&w.includes('duck')){ // the weave: come up on the side the punch came from
+    if(hint){g.ghost=D.side>0?'slipR':'slipL';g.gt=g.now;}const up=await until(()=>{const q=lean();return q.r*D.side>.1&&q.u>-.13*size1();},hint?1.3:.8);g.ghost=null;
+    if(up){x.run++;x.weave++;say('Clean weave',.8,C.green);sfx.good();}else say('Safe. Next time come up on the other side',1.3,C.gold);return'ok';}
+  if(clean){x.run++;say('Clean',.6,C.green);}else say(g.short&&!w.length?'Out of range':`Safe. ${name(D.go[0])} is better`,1,C.gold);return'ok';}
+async function dodge(){
+  g.mode='dodge';setArena(FOES[S.foe].place);setFoe(S.foe);begin();crowdLevel(.03);g.phase='dodge';const x=g.dd={n:0,ok:0,by:{},why:{},streak:0,best:0,run:0,miss:0,weave:0,lvl:Math.max(1,S.dodge.lvl-1),top:1};let shown='';
+  const hudD=()=>{const t=Math.max(0,Math.ceil(g.end-g.now)),k=[t,x.lvl,x.streak].join();if(k===shown)return;shown=k;hud.show((p,W)=>{p.text(`SPEED ${x.lvl} of 8`,0,56,50,C.gold);p.text(`${t/60|0}:${String(t%60).padStart(2,'0')}`,W,60,58,C.ink,{a:'right'});p.text(x.streak>1?`${x.streak} in a row`:'',0,112,42,C.green);});};
+  g.end=g.now+93;g.tickD=hudD;say('Hands stay home. Just move your head.',2.8,C.gold);await wait(3);sfx.bell(1);g.end=g.now+90;let lastK='';
+  while(g.now<g.end){
+    // let your head settle so the next dodge starts from a still stance
+    let p0=I.head.clone(),still=g.now;await until(()=>{if(I.head.distanceTo(p0)>.05){p0=I.head.clone();still=g.now;}return g.now-still>.22;},2);
+    foe.play([[P({}),.2]]);if(flatD()>range()+.4)stepIn(range()+.12,1.3,1.5);await wait(.25+Math.random()*.7/SPEED[x.lvl]);
+    const L=x.lvl,kinds=L<2?['jab','cross']:L<3?['jab','cross','hookL','wideR']:Object.keys(DODGE),n=L<4?1:L<6?1+(Math.random()<.5):1+(Math.random()*3|0),worst=Object.entries(x.by).filter(([,q])=>q.n>1).sort((a,b)=>a[1].ok/a[1].n-b[1].ok/b[1].n)[0];
+    for(let i=0;i<n&&g.now<g.end;i++){let k=worst&&kinds.includes(worst[0])&&worst[1].ok<worst[1].n&&Math.random()<.3?worst[0]:pick(kinds);if(L<3&&k===lastK)k=pick(kinds);lastK=k;const r=await throwOne(k,SPEED[L],L<3||x.miss>0,x);if(r==='hit'){await wait(.9);break;}await wait(i<n-1?.1:.3);}
+    if(x.run>=5&&x.lvl<8){x.lvl++;x.run=0;x.top=Math.max(x.top,x.lvl);await wait(.5);say('Faster',1,C.gold);sfx.good();await wait(.6);}else if(x.miss>=2&&x.lvl>1){x.lvl--;x.miss=0;await wait(.5);say('Slowing down',1,C.dim);await wait(.6);}}
+  g.tickD=null;g.phase='down';sfx.bell(2);foe.play([[P({}),.4]]);say('Time',1.4,C.gold);await wait(1.5);dodgeCard(x);}
+function dodgeCard(x){const rec=x.best>S.dodge.streak;S.dodge.lvl=x.lvl;S.dodge.streak=Math.max(S.dodge.streak,x.best);save();const pc=Math.round(x.ok/(x.n||1)*100),tip={late:'You start too late. Look at his chest and shoulders, not his gloves. They move first.',small:'You go the right way but not far enough. Move until the glove passes your ear.',way:'You go the wrong way. Slip away from the hand he throws, and go under anything that swings around.',soon:'You come back too early. Wait until his arm is all the way out.'}[Object.entries(x.why).sort((a,b)=>b[1]-a[1])[0]?.[0]]||'Clean round. Turn it up next time.';
+  toMenu();pose3();menu.show((p,W,H)=>{const col=pc>=80?C.green:pc>=60?C.gold:C.red;p.back(C.bg,col);p.text(`Dodged ${x.ok} of ${x.n}`,50,100,80,col);p.text(`Speed ${x.lvl} of 8`,W-50,70,40,C.gold,{a:'right'});p.text(`Best streak ${x.best}${rec?', new record':''}`,W-50,114,34,C.dim,{a:'right',b:false});
+    Object.keys(DODGE).filter(k=>x.by[k]).forEach((k,i)=>{const q=x.by[k],y=185+i*62,f=q.ok/q.n,c=f>=.8?C.green:f>=.6?C.gold:C.red;p.text(dname(k),50,y,40,C.ink,{b:false});p.g.fillStyle=C.line;p.g.fillRect(400,y-26,W-620,24);p.g.fillStyle=c;p.g.fillRect(400,y-26,(W-620)*f,24);p.text(`${q.ok} of ${q.n}`,W-50,y,38,c,{a:'right'});});
+    p.wrap(tip,50,H-205,W-100,38,C.ink,{b:false});p.button('Go again',50,H-116,330,86,()=>run(dodge),{on:true});p.button('Sparring',400,H-116,300,86,()=>run(()=>spar(S.foe)));p.button('Menu',720,H-116,300,86,()=>home());});}
 async function practice(){g.mode='practice';setArena(FOES[S.foe].place);setFoe(S.foe);g.hp=1e9;begin();hud.hide();crowdLevel(.02);say('Practice. No hearts.',1.8,C.gold);await wait(1.8);for(;;){await doRead(nextRead());g.hp=1e9;}}
 function film(k=0){stop();g.mode='film';const list=pool();k=(k+list.length)%list.length;const r=g.read=list[k];if(g.phase!=='film'){setArena(FOES[S.foe].place);setFoe(S.foe);begin();pauseP.hide();hud.hide();}g.phase='film';g.film=k;foe.bob=.5;g.ts=.5;menu.hide();
   foe.root.position.set(.55,0,-1.35);foe.root.rotation.y=g.spin||0;foe.root.updateMatrix();g.fwd.set(0,0,-1);g.right.set(1,0,0);g.ghost=g.show?r.best:null;g.gt=g.now;const s=r.atk?HIT[r.cue]:null;
@@ -321,7 +357,7 @@ function home(first){toMenu();if(first)recenter();setArena(FOES[S.foe].place);se
   menu.show((p,W,H)=>{p.back();p.text('FIGHT IQ VR',40,78,66,C.gold);const pl=pool(),lk=pl.filter(r=>mem(r.id).m>=3).length;p.text(`${lk} of ${pl.length} ${SPORTS[S.sport]} reads learned`,W-40,70,32,C.dim,{b:false,a:'right'});
     const tw=(W-80-45)/4;Object.entries(SPORTS).forEach(([k,n],i)=>p.button(n,40+i*(tw+15),104,tw,74,()=>{S.sport=k;S.foe=Math.min(S.foe,S.beat[k],4);save();home();},{on:S.sport===k}));
     const lw=W*.55;FOES.forEach((f,i)=>{const lock=i>S.beat[S.sport];p.button(lock?'Locked':f.n,40,200+i*102,lw,90,()=>{S.foe=i;save();home();},{on:S.foe===i,off:lock,size:40,sub:lock?`Beat ${FOES[i-1].n} first`:(i<S.beat[S.sport]?'Beaten. ':'')+f.line});});
-    const x=40+lw+20,w=W-x-40;p.button('FIGHT',x,200,w,126,()=>run(()=>fight(S.foe)),{on:true,size:66});const gr=S.spar[S.sport+S.foe];p.button('Sparring',x,338,w,104,()=>run(()=>spar(S.foe)),{size:44,sub:gr===undefined?'No questions. You get graded.':`Your best grade: ${letter(gr)}`});p.button('Practice',x,454,w,68,()=>run(practice),{size:34});p.button('Film room',x,532,w/2-6,68,()=>{g.phase='none';g.show=false;film(0);},{size:32});p.button('Weak spots',x+w/2+6,532,w/2-6,68,()=>weak(),{size:32});p.button('Settings',x,610,w,68,()=>settings(),{size:34});});
+    const x=40+lw+20,w=W-x-40;p.button('FIGHT',x,200,w,126,()=>run(()=>fight(S.foe)),{on:true,size:66});const gr=S.spar[S.sport+S.foe];p.button('Sparring',x,338,w,104,()=>run(()=>spar(S.foe)),{size:44,sub:gr===undefined?'No questions. You get graded.':`Your best grade: ${letter(gr)}`});p.button('Dodge drill',x,454,w/2-6,68,()=>run(dodge),{size:32});p.button('Practice',x+w/2+6,454,w/2-6,68,()=>run(practice),{size:32});p.button('Film room',x,532,w/2-6,68,()=>{g.phase='none';g.show=false;film(0);},{size:32});p.button('Weak spots',x+w/2+6,532,w/2-6,68,()=>weak(),{size:32});p.button('Settings',x,610,w,68,()=>settings(),{size:34});});
   if(!S.seen)intro();else if(first&&!S.set.cal)run(measure);}
 function intro(){menu.show((p,W,H)=>{p.back(C.bg,C.gold);p.text('How this works',50,92,64,C.gold);let y=160;for(const s of['Read him, then really do it. Throw the punch, slip your head, cover up.','New positions freeze and show four choices. The choices go away as you learn them.',voice.live?'Kicks are by voice. Say "right low kick", "left head kick", "body kick", "front kick", "knee" or "check".':'Kicks use the controllers. Point at his leg, body or head and pull the trigger.','Walk around him for real, or use the left stick. Clear your space first so you don\'t punch a wall.'])y=p.wrap(s,50,y,W-100,38,C.ink,{b:false})+18;p.button('Got it',W/2-180,H-130,360,92,()=>{S.seen=true;save();S.set.cal?home():run(measure);},{on:true});});}
 /* ---------- measure you ---------- */
@@ -341,7 +377,7 @@ function weak(){const l=pool().map(r=>[r,mem(r.id)]).filter(([,m])=>m.n).sort((a
 function settings(){const st=S.set,ch={fade:'Fade as I learn',always:'Always on',never:'Never'};menu.show((p,W,H)=>{p.back();p.text('Settings',40,78,60,C.gold);const row=(y,l,opts,cur,set)=>{p.text(l,40,y+50,40,C.ink);const w=(W*.66)/opts.length-12;opts.forEach(([v,n],i)=>p.button(n,W*.31+i*(w+12),y,w,78,()=>{set(v);save();settings();},{on:cur===v,size:32}));};
     row(120,'Stance',[[false,'Right-handed'],[true,'Southpaw']],st.south,v=>{st.south=v;foe.stance(v);});row(220,'Choices',Object.entries(ch),st.choices,v=>st.choices=v);row(320,'Kicks',[['voice','Voice'],['buttons','Buttons']],st.kicks,v=>{st.kicks=v;v==='voice'?voice.start():voice.stop();});row(420,'Sound',[[true,'On'],[false,'Off']],st.sound,v=>{st.sound=v;mute(!v);});
     const vs={wait:'Waiting for the mic. Kicks use the buttons until it starts.',on:'Listening. Say a kick to test it.',idle:'Voice is off.',none:'This browser has no speech recognition, so kicks use the buttons.',blocked:'The mic is blocked or offline, so kicks use the buttons.'}[voice.state==='idle'&&voice.want?'wait':voice.state];p.text(vs,40,565,34,voice.live?C.green:C.dim,{b:false,max:W-80});if(voice.heard&&voice.live)p.text(`Heard: ${voice.heard.slice(-40)}`,40,612,34,C.gold,{b:false,max:W-380});p.button('Measure me again',40,H-104,420,80,()=>run(measure),{size:36});p.button('Menu',W-300,H-104,260,80,()=>home());});g.phase='settings';}
-function pause(){stop();g.was=g.mode;g.phase='none';g.ts=0;clearText();tag.hide();fly=null;menu.mesh.position.set(I.head.x,eyeY(1.42),I.head.z).addScaledVector(g.fwd,.7);menu.mesh.lookAt(stage.localToWorld(I.head.clone()));g.mode='menu';pauseP.hide();menu.show((p,W,H)=>{p.back();p.text('Paused',W/2,240,90,C.gold,{a:'center'});p.button('Start over',W/2-420,H-320,400,120,()=>run(()=>g.was==='spar'?spar(S.foe):g.was==='fight'?fight(S.foe):practice()));p.button('Menu',W/2+20,H-320,400,120,()=>home(),{on:true});});}
+function pause(){stop();g.was=g.mode;g.phase='none';g.ts=0;clearText();tag.hide();fly=null;menu.mesh.position.set(I.head.x,eyeY(1.42),I.head.z).addScaledVector(g.fwd,.7);menu.mesh.lookAt(stage.localToWorld(I.head.clone()));g.mode='menu';pauseP.hide();menu.show((p,W,H)=>{p.back();p.text('Paused',W/2,240,90,C.gold,{a:'center'});p.button('Start over',W/2-420,H-320,400,120,()=>run(()=>g.was==='dodge'?dodge():g.was==='spar'?spar(S.foe):g.was==='fight'?fight(S.foe):practice()));p.button('Menu',W/2+20,H-320,400,120,()=>home(),{on:true});});}
 function result(lost,ko,i,up){const f=FOES[i];toMenu();pose3();const w=pool().map(r=>[r,mem(r.id)]).filter(([r,m])=>g.used.includes(r.id)&&m.m===0)[0];menu.show((p,W,H)=>{p.back(C.bg,lost?C.red:C.gold);p.text(lost?'You lost':ko?'Knockout':'You win',50,120,96,lost?C.red:C.gold);p.text(`${g.right_} clean, ${g.okay} good${g.bit?`, ${g.bit} fakes bitten`:''}`,50,190,44,C.ink,{b:false});let y=270;if(up)y=p.wrap(i<4?`${FOES[i+1].n} is unlocked.`:`You beat The Warden. ${SPORTS[S.sport]} champion.`,50,y,W-100,48,C.green)+20;if(lost&&f.tip)y=p.wrap(`Tip: ${swapLR(f.tip)}`,50,y,W-100,44,C.ink,{b:false})+20;if(w)p.wrap(`Work on this: ${swapLR(w[0].tell)}. ${name(w[0].best)}.`,50,y,W-100,40,C.dim,{b:false});
   p.button(lost?'Rematch':i<4?'Next fight':'Fight again',50,H-150,420,108,()=>run(()=>fight(lost?i:Math.min(4,i+(i<4?1:0)))),{on:true});p.button('Practice',490,H-150,300,108,()=>run(practice));p.button('Menu',810,H-150,300,108,()=>home());});}
 
@@ -365,14 +401,14 @@ let last=0;
 function tick(ms,frame){
   const t=g.nowT=ms/1000,real=clamp(t-last,.001,.05);last=t;g.now+=real;uTime.value=t;const dt=real*g.ts,xr=R.xr.isPresenting;
   if(!xr&&!I.fake){const a=t*.12;cam.position.set(Math.sin(a)*.5-.1,1.55,.95);cam.lookAt(.25,1.2,-1.3);stage.position.set(0,0,0);stage.rotation.y=0;}
-  if(xr&&['fight','practice','spar'].includes(g.mode)&&g.phase!=='down')sticks(real);
+  if(xr&&['fight','practice','spar','dodge'].includes(g.mode)&&g.phase!=='down')sticks(real);
   scene.updateMatrixWorld();if(xr)R.xr.updateCamera(cam);I.update(frame,cam,t,real);
   for(const p of I.press.splice(0))press(p);
   moveFoe(real);
   if(fly){fly.t+=dt;const f=clamp(fly.t/fly.d,0,1),e=f*f*(2-f);const b=foe.local(fly.to),mid=fly.a.clone().lerp(b,.55).add(fly.bend);foe.tgt[fly.l].copy(fly.a).multiplyScalar((1-e)**2).addScaledVector(mid,2*e*(1-e)).addScaledVector(b,e*e);if(fly.t>fly.d+.5)fly=null;}
   foe.update(dt,real);foe.root.updateMatrix();blob.visible=foe.root.visible;blob.position.set(foe.root.position.x,.02,foe.root.position.z);
   if((xr||I.fake)&&g.mode!=='menu'&&g.mode!=='film')watchHands(real);moveLeg(real);
-  if(g.phase==='spar'){sparHud();if(flatD()<range()+.7){const up=['left','right'].map(s=>{const h=I.hands[s];if(!h.on)return false;if(!h.armed||h.vel.length()>1.3)h.busyT=g.now;const v=V().subVectors(h.pos,I.head);return g.now-(h.busyT||-9)<.7||v.y>-.34&&Math.hypot(v.x,v.z)<body().guard+.2;});g.sc.on+=real;if(up[0]&&up[1])g.sc.up+=real;}}
+  if(g.phase==='dodge'&&g.tickD)g.tickD();if(g.phase==='spar'){sparHud();if(flatD()<range()+.7){const up=['left','right'].map(s=>{const h=I.hands[s];if(!h.on)return false;if(!h.armed||h.vel.length()>1.3)h.busyT=g.now;const v=V().subVectors(h.pos,I.head);return g.now-(h.busyT||-9)<.7||v.y>-.34&&Math.hypot(v.x,v.z)<body().guard+.2;});g.sc.on+=real;if(up[0]&&up[1])g.sc.up+=real;}}
   if(g.ghost)demo(g.ghost,g.now-g.gt);else demo(null);
   const w=g.waits;for(let i=0;i<w.length;i++){const q=w[i];let r=false;try{r=q.fn();}catch(e){console.error(e);}if(r||g.now>=q.end){w.splice(i--,1);q.ok(r);}}
   for(const s of['left','right']){const h=I.hands[s],m=gloves[s];m.visible=h.on&&(xr||!!I.fake);m.position.copy(h.pos);if(I.fake)m.quaternion.identity();else if(h.kind==='hand')m.quaternion.copy(h.q);else m.quaternion.copy(h.q);}
@@ -391,8 +427,8 @@ if(ok){btn.disabled=false;btn.textContent='Enter VR';msg.textContent='Clear a fe
 btn.onclick=async()=>{wake();btn.disabled=true;msg.textContent='Starting...';try{if(S.set.kicks==='voice'){let mic=true;try{const s=await navigator.mediaDevices.getUserMedia({audio:true});s.getTracks().forEach(t=>t.stop());}catch{mic=false;}if(mic)voice.start();else voice.state='blocked';}
     const s=await navigator.xr.requestSession('immersive-vr',{requiredFeatures:['local-floor'],optionalFeatures:['hand-tracking','bounded-floor']});await R.xr.setSession(s);const fr=s.supportedFrameRates;if(fr&&s.updateTargetFrameRate)s.updateTargetFrameRate([...fr].includes(90)?90:72).catch(()=>{});
     s.addEventListener('end',()=>{voice.stop();toMenu();menu.hide();btn.disabled=false;msg.textContent='Welcome back.';foe.root.visible=true;foe.root.position.set(.55,0,-1.5);foe.root.rotation.y=-.12;foe.root.updateMatrix();size();crowdLevel(0);});
-    s.addEventListener('visibilitychange',()=>{if(s.visibilityState==='hidden'&&['fight','practice','spar'].includes(g.mode))pause();});
+    s.addEventListener('visibilitychange',()=>{if(s.visibilityState==='hidden'&&['fight','practice','spar','dodge'].includes(g.mode))pause();});
     setTimeout(()=>home(true),350);
   }catch(e){btn.disabled=false;msg.textContent=/activation/i.test(e.message)?'Mic is set. Tap Enter VR again.':'VR didn\'t start. Tap to try again.';console.warn(e.message);}};
 if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
-window.__fiq={spar,measure,flatD,range,feet,card,tick,canHand,g,I,foe,S,READS,FOES,voice,kick,run,fight,practice,film,home,weak,settings,doRead,setFoe,setArena,begin,menu,info,R,scene,cam,stage,cues:{OPEN,HIT},wait,until,press,mem,ready:true};
+window.__fiq={spar,dodge,measure,flatD,range,feet,card,tick,canHand,g,I,foe,S,READS,FOES,voice,kick,run,fight,practice,film,home,weak,settings,doRead,setFoe,setArena,begin,menu,info,R,scene,cam,stage,cues:{OPEN,HIT},wait,until,press,mem,ready:true};
