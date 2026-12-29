@@ -16,7 +16,7 @@ export class Input{
       if(src.hand&&frame.getJointPose){const j=src.hand.get('middle-finger-phalanx-proximal'),w=src.hand.get('wrist'),a=j&&frame.getJointPose(j,ref),b=w&&frame.getJointPose(w,ref);if(!a||!b)continue;h.kind='hand';p=V().copy(a.transform.position);q=new T.Quaternion().copy(b.transform.orientation);
         const x=frame.getJointPose(src.hand.get('index-finger-tip'),ref),y=frame.getJointPose(src.hand.get('thumb-tip'),ref);if(x&&y){const d=V().copy(x.transform.position).distanceTo(V().copy(y.transform.position)),was=h.pinch;h.pinch=was?d<.032:d<.018;if(h.pinch&&!was)this.press.push({side:h.side,b:'trigger'});}}
       else if(src.gripSpace){const g=frame.getPose(src.gripSpace,ref);if(!g)continue;h.kind='pad';q=new T.Quaternion().copy(g.transform.orientation);p=V().set(0,-.01,-.045).applyQuaternion(q).add(g.transform.position);
-        const gp=src.gamepad;if(gp)gp.buttons.forEach((b,i)=>{const n=['trigger','squeeze',,'stick','a','b'][i];if(n&&b.pressed&&!h.btn[i])this.press.push({side:h.side,b:n});h.btn[i]=b.pressed;});if(gp)h.axis=gp.axes[2]||0;}
+        const gp=src.gamepad;if(gp)gp.buttons.forEach((b,i)=>{const n=['trigger','squeeze',,'stick','a','b'][i];if(n&&b.pressed&&!h.btn[i])this.press.push({side:h.side,b:n});h.btn[i]=b.pressed;});if(gp){h.axis=gp.axes[2]||0;h.axisY=gp.axes[3]||0;}}
       else continue;
       if(src.targetRaySpace){const r=frame.getPose(src.targetRaySpace,ref);if(r)h.ray={o:V().copy(r.transform.position),d:V().set(0,0,-1).applyQuaternion(new T.Quaternion().copy(r.transform.orientation))};}
       seen[src.handedness]=1;this.src[src.handedness]=src;h.push(p.applyMatrix4(this.inv),q.premultiply(iq),t,dt);}
@@ -42,7 +42,7 @@ export class Voice{
 // d = last moments of the swing, line = shoulder to target, both in your frame (x right, y up, z at him)
 // want = the best answer right now; a borderline swing gets the benefit of the doubt.
 export function namePunch(side,d,line,body,want=''){const L=side==='left',k=L?1:-1,a=d.length()||1,b=line.length()||1,x=(d.x/a-line.x/b)*k,y=d.y/a-line.y/b,me=want[0]===(L?'l':'r')||want===(L?'jab':'cross')||(L&&want==='jbody');
-  const up=me&&want.endsWith('up')?.2:me?.48:.36,hk=me&&(want.endsWith('hook')||want==='lbody')?.15:me?.38:.27;
+  const up=me&&want.endsWith('up')?.2:me?.48:.36,hk=me&&(want.endsWith('hook')||want==='lbody')?.11:me?.38:.27;
   if(!body&&y>up&&d.y/a>up+.08&&y>=x*.8)return L?'lup':'rup';
   if(x>hk)return body?(L?'lbody':'rbody'):(L?'lhook':'rhook');
   if(body)return L?(y>.3||want==='lbody'&&x>.05?'lbody':'jbody'):'rbody';return L?'jab':'cross';}

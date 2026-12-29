@@ -164,7 +164,7 @@ export function ik(s,t,a,b,pole,mid,end){ // two-bone reach
   mid.copy(s).addScaledVector(d,a*c).addScaledVector(p,a*Math.sqrt(Math.max(0,1-c*c)));end.copy(s).addScaledVector(d,L);}
 
 export class Fighter{
-  constructor(){this.root=new T.Group();this.tgt={L:V(),R:V(),LF:V(),RF:V()};this.cur=flat(G);this.q=[];this.seg=null;this.time=0;this.bob=1;this.scale=1;
+  constructor(){this.root=new T.Group();this.tgt={L:V(),R:V(),LF:V(),RF:V()};this.cur=flat(G);this.q=[];this.seg=null;this.time=0;this.bob=1;this.stride=0;this.pace=0;this.scale=1;
     this.hs={p:V(),v:V()};this.cs={p:V(),v:V()};this.head=V();this.chest=V();this.pelvis=V();this.fL=V();this.fR=V();this.knee=V();this.shin=V();this.dmg=0;
     const c=document.createElement('canvas');c.width=c.height=S;this.cv=c;this.tex=new T.CanvasTexture(c);this.tex.flipY=false;this.tex.colorSpace=T.SRGBColorSpace;this.tex.magFilter=T.NearestFilter;this.tex.minFilter=T.LinearMipmapLinearFilter;this.tex.anisotropy=4;
     this.mat=new T.MeshLambertMaterial({map:this.tex});this.bones=BN.map(n=>{const b=new T.Bone();b.position.set(...BIND[n]);this.root.add(b);return b;});}
@@ -210,7 +210,7 @@ export class Fighter{
       B_[bi+2].position.copy(end);B_[bi+2].quaternion.copy(B_[bi+1].quaternion);
       (n==='L'?this.fL:this.fR).copy(V(0,-.08,0).applyQuaternion(B_[bi+2].quaternion)).add(end);});
     [['LF',1,16,26,9],['RF',-1,19,27,12]].forEach(([n,s,o,fw,bi])=>{
-      const hp=V(s*.1,-.05,0).applyQuaternion(pq).add(pel);tg.set(c[o],c[o+1],c[o+2]);tg.lerp(this.tgt[n],c[fw]);
+      const hp=V(s*.1,-.05,0).applyQuaternion(pq).add(pel);tg.set(c[o],c[o+1]+Math.max(0,Math.sin(this.stride+(s>0?0:Math.PI)))*.055*this.pace*(1-c[fw]),c[o+2]);tg.lerp(this.tgt[n],c[fw]);
       const up=Math.min(1,Math.max(0,(tg.y-.15)/.4)),kick=c[fw];
       pole.set(s*(.25+.5*up*(kick?1:.2)),.15+up*.8,1).normalize();ik(hp,tg,TH,SH,pole,mid,end);
       B_[bi].position.copy(hp);aim(B_[bi].quaternion,V().subVectors(mid,hp),pole);B_[bi+1].position.copy(mid);aim(B_[bi+1].quaternion,V().subVectors(end,mid),pole);
